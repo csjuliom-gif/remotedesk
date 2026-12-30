@@ -70,6 +70,13 @@
     #sRight { grid-column:span 2; }
     #sClose { grid-row:1; grid-column:7; }
   }
+  /* rodinha do mouse */
+  #wheel { position:fixed; width:54px; display:flex; flex-direction:column; border-radius:27px; border:1px solid rgba(255,255,255,.28); background:rgba(22,25,30,.6); color:#fff; overflow:hidden; touch-action:none; }
+  #wheel.left { left:calc(8px + env(safe-area-inset-left)); } #wheel.right { right:calc(8px + env(safe-area-inset-right)); }
+  #wheel button { flex:1; padding:0; border:0; background:none; color:inherit; font-size:18px; pointer-events:none; display:flex; align-items:center; justify-content:center; }
+  #wheel button svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #wheel button.on { background:var(--acc); }
+  #wMid { border-block:1px solid rgba(255,255,255,.2) !important; }
   #showBar { position:fixed; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); width:40px; height:40px; border-radius:20px; border:1px solid var(--line); background:rgba(22,25,30,.75); color:var(--txt); font-size:18px; }
 
   /* ---------- painéis ---------- */
@@ -119,6 +126,11 @@
 
 <div id="app" hidden>
   <canvas id="screen"></canvas>
+  <div id="wheel" class="right" hidden>
+    <button id="wUp" aria-label="Rolar pra cima"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+    <button id="wMid" aria-label="Clique do scroll"><svg viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="4"/><path d="M8.5 9h7M8.5 12h7M8.5 15h7"/></svg></button>
+    <button id="wDown" aria-label="Rolar pra baixo"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
   <div id="modBadge" hidden></div>
   <div id="status" hidden></div>
   <textarea id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
@@ -201,6 +213,13 @@
       <button class="k" id="bHide">Esconder barra</button>
       <button class="k" id="leave">Sair deste PC</button>
     </div>
+    <h3>Rodinha do mouse</h3>
+    <div class="row" id="wheelSide">
+      <button class="k" data-side="left">Esquerda</button>
+      <button class="k" data-side="right">Direita</button>
+      <button class="k" data-side="off">Esconder</button>
+    </div>
+    <p class="help" style="margin-bottom:12px;">Deslize nela pra cima ou pra baixo pra rolar. Segurar a seta rola sem parar. Tocar no meio = clique do scroll.</p>
     <h3>Imagem</h3>
     <div class="field"><label for="sQ">Qualidade</label>
       <select id="sQ"><option value="35">Baixa (internet ruim)</option><option value="55">Média</option><option value="75">Alta</option><option value="90">Máxima</option></select></div>
@@ -427,6 +446,7 @@ function layout() {
   document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vh - top0) + 'px');
   H = vh - (kbOn ? $('#strip').offsetHeight : barVisible ? $('#bar').offsetHeight : 0);
   cv.style.top = top0 + 'px';
+  placeWheel();
   cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
   cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
   clampView(); dirty = true;
@@ -487,7 +507,7 @@ function rightClick() {
 const TAP_MS = 260, TAP_PX = 10;
 let g = null, lastTap = { t: 0, x: 0, y: 0 }, longTimer = null, holding = false;
 
-function pts(e) { return [...e.touches].map(t => ({ id: t.identifier, x: t.clientX, y: t.clientY - top0 })); }
+function pts(e) { return [...e.targetTouches].map(t => ({ id: t.identifier, x: t.clientX, y: t.clientY - top0 })); }
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
@@ -570,7 +590,7 @@ function touchMove(e) {
 
 function touchEnd(e) {
   if (!g) return;
-  if (e.touches.length > 0) return; // espera todos os dedos saírem
+  if (e.targetTouches.length > 0) return; // espera todos os dedos saírem
   const now = performance.now(), dur = now - g.t0;
   clearTimeout(longTimer);
   if (g.kind === 'one') {
@@ -630,6 +650,68 @@ kbd.addEventListener('keydown', e => {
     send({ t: 'key', ch: e.key.toLowerCase(), mods: m });
   }
 });
+// ---------- rodinha ----------
+const wh = $('#wheel');
+let wheelSide = store.get('rodinha', 'right'), w = null;
+function placeWheel() {
+  const h = Math.min(210, H - 16);
+  wh.hidden = wheelSide === 'off' || h < 110;
+  wh.className = wheelSide === 'left' ? 'left' : 'right';
+  wh.style.height = h + 'px';
+  // perto do polegar; sobe um pouco se o botão de mostrar a barra estiver embaixo dela
+  const gap = !barVisible && !kbOn && wheelSide === 'right' ? 60 : 16;
+  wh.style.top = top0 + Math.max(8, H - h - gap) + 'px';
+}
+function setWheelSide(v) {
+  wheelSide = v; store.set('rodinha', v); placeWheel();
+  $$('#wheelSide button').forEach(b => { b.classList.toggle('on', b.dataset.side === v); b.setAttribute('aria-pressed', b.dataset.side === v); });
+}
+$$('#wheelSide button').forEach(b => tap(b, () => setWheelSide(b.dataset.side)));
+// O PC rola o que está embaixo do cursor. Se o cursor ficou fora do pedaço que aparece, traz ele pro meio.
+function cursorInView() {
+  const s = scale(), x = ox + cur.x * iw * s, y = oy + cur.y * ih * s;
+  if (iw && (x < 0 || y < 0 || x > W || y > H)) goTo(W / 2, H / 2);
+  flushMove();
+}
+function wheelEnd() {
+  if (!w) return;
+  clearTimeout(w.timer); clearInterval(w.timer);
+  [...wh.children].forEach(b => b.classList.remove('on'));
+  w = null;
+}
+wh.addEventListener('pointerdown', e => {
+  e.preventDefault(); if (w) return;
+  try { wh.setPointerCapture(e.pointerId); } catch {}
+  const b = wh.getBoundingClientRect(), z = Math.min(2, Math.floor((e.clientY - b.top) / b.height * 3));
+  w = { id: e.pointerId, zone: z, y0: e.clientY, y: e.clientY, drag: false, held: false, timer: 0 };
+  wh.children[z].classList.add('on');
+  if (z !== 1) w.timer = setTimeout(() => {
+    w.held = true; cursorInView();
+    w.timer = setInterval(() => { wheelY += z === 0 ? 60 : -60; }, 50);
+  }, 300);
+});
+wh.addEventListener('pointermove', e => {
+  if (!w || e.pointerId !== w.id) return;
+  if (!w.drag) {
+    if (Math.abs(e.clientY - w.y0) < 8) return;
+    clearTimeout(w.timer); clearInterval(w.timer);
+    w.drag = true; w.y = e.clientY; cursorInView();
+    [...wh.children].forEach((b, i) => b.classList.toggle('on', i === 1));
+    return;
+  }
+  wheelY -= (e.clientY - w.y) * 8; w.y = e.clientY;   // dedo pra baixo = página desce
+});
+wh.addEventListener('pointerup', e => {
+  if (!w || e.pointerId !== w.id) return;
+  const { drag, held, zone } = w; wheelEnd();
+  if (drag || held) return;
+  if (zone === 1) { click(2); buzz(); flash('Clique do scroll'); return; }
+  cursorInView(); wheelY += zone === 0 ? 240 : -240;
+});
+wh.addEventListener('pointercancel', wheelEnd);
+['mousedown', 'touchstart'].forEach(t => wh.addEventListener(t, e => e.preventDefault(), { passive: false }));
+wh.addEventListener('contextmenu', e => e.preventDefault());
+
 function setKb(on) {
   kbOn = on; kbSeen = false; kbBase = window.visualViewport ? visualViewport.height : innerHeight;
   $('#strip').hidden = !on;
@@ -734,6 +816,7 @@ bindSel('#sQ', 'q', sendCfg); bindSel('#sRes', 'res', sendCfg); bindSel('#sFps',
 bindSel('#sMon', 'mon', sendCfg); bindSel('#sSens', 'sens');
 $('#sSens').addEventListener('input', e => { S.sens = +e.target.value; store.set('sens', S.sens); });
 function leave() {
+  wheelEnd();
   connId++; stopRetry = true; connected = false; clearTimeout(retryTimer);
   if (holding) setHold(false);
   dropWs(); kbd.blur(); closePanels();
@@ -840,7 +923,7 @@ addEventListener('resize', () => setTimeout(layout, 50));
 if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(layout, 50)); visualViewport.addEventListener('scroll', () => setTimeout(layout, 50)); }
 
 // ---------- início ----------
-setMode(S.mode); $('#modBadge').hidden = true;
+setMode(S.mode); setWheelSide(wheelSide); $('#modBadge').hidden = true;
 layout();
 requestAnimationFrame(draw);
 if (!HOST) { if (!readHash()) showHome(''); }
