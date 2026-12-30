@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="RemoteDesk">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>RemoteDesk</title>
+<!--RD-HOST-->
+<style>
+  :root { --bg:#0b0d10; --panel:#16191e; --line:#2a2f37; --txt:#e8eaed; --dim:#8a919c; --acc:#4c8dff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#000; color:var(--txt); font:15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden; overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none; }
+  [hidden] { display:none !important; }
+
+  /* ---------- login ---------- */
+  #login { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:24px; background:var(--bg); }
+  #login form { width:100%; max-width:340px; display:flex; flex-direction:column; gap:14px; }
+  #login h1 { margin:0 0 4px; font-size:26px; font-weight:650; letter-spacing:-.3px; }
+  #login p { margin:0; color:var(--dim); }
+  #login input { font-size:18px; padding:14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--txt); outline:none; -webkit-user-select:text; user-select:text; }
+  #login input:focus { border-color:var(--acc); }
+  #login button { font-size:17px; padding:14px; border:0; border-radius:12px; background:var(--acc); color:#fff; font-weight:600; }
+  #loginErr { color:#ff6b6b; min-height:1.4em; }
+
+  /* ---------- meus PCs ---------- */
+  #home { position:fixed; inset:0; overflow-y:auto; touch-action:pan-y; background:var(--bg); padding:calc(28px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom)); }
+  #home > div { max-width:460px; margin:0 auto; display:flex; flex-direction:column; gap:12px; }
+  #home h1 { margin:0 0 6px; font-size:26px; font-weight:650; letter-spacing:-.3px; }
+  #home p { margin:0; color:var(--dim); }
+  #homeMsg { min-height:1.4em; color:#ffb35c; }
+  .pc { border:1px solid var(--line); border-radius:14px; background:var(--panel); overflow:hidden; }
+  .pc .top { display:flex; }
+  .pc .go { flex:1; min-width:0; text-align:left; border:0; background:none; color:var(--txt); padding:18px 16px; font-size:18px; font-weight:600; }
+  .pc .go span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pc .go small { display:block; margin-top:3px; font-size:14px; font-weight:400; color:var(--dim); }
+  .pc .go small.on { color:#5fd08a; }
+  .pc .more { width:56px; border:0; background:none; color:var(--dim); font-size:22px; }
+  .pc .row { padding:0 12px 12px; }
+  .main { font-size:16px; padding:14px; border:0; border-radius:12px; background:var(--acc); color:#fff; font-weight:600; }
+  #addBox { display:flex; flex-direction:column; gap:10px; }
+  #addCode { font:14px/1.4 ui-monospace, Consolas, monospace; padding:12px; min-height:90px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--txt); -webkit-user-select:text; user-select:text; }
+
+  /* ---------- tela ---------- */
+  #screen { position:fixed; left:0; top:0; display:block; }
+  #status { position:fixed; left:50%; top:40%; transform:translate(-50%,-50%); background:rgba(22,25,30,.92); border:1px solid var(--line); padding:14px 18px; border-radius:14px; text-align:center; max-width:86vw; pointer-events:none; }
+  #status button { pointer-events:auto; margin-top:10px; font-size:15px; padding:9px 14px; border-radius:10px; border:0; background:var(--acc); color:#fff; }
+  #kbd { position:fixed; left:0; top:0; width:1px; height:1px; opacity:0; border:0; padding:0; font-size:16px; resize:none; }
+
+  /* ---------- barra de baixo ---------- */
+  #bar, #strip { position:fixed; left:0; right:0; bottom:var(--kb, 0px); display:flex; gap:4px; padding:6px 6px calc(6px + env(safe-area-inset-bottom)); background:rgba(14,16,19,.96); border-top:1px solid var(--line); }
+  #bar button { flex:1; min-width:0; height:52px; padding:0; border:0; border-radius:10px; background:transparent; color:var(--txt); font-size:12px; display:flex; flex-direction:column; gap:3px; align-items:center; justify-content:center; white-space:nowrap; }
+  #bar button.on { background:#263247; color:#9cc0ff; }
+  #bar button:active { background:#222831; }
+  #bar svg { width:22px; height:22px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #strip { padding:6px; }
+  #stripKeys { flex:1; min-width:0; display:flex; gap:6px; overflow-x:auto; touch-action:pan-x; scrollbar-width:none; }
+  #strip .k { flex:0 0 auto; min-width:46px; height:44px; }
+  @media (orientation:portrait) {   /* em pé: duas linhas, tudo à vista */
+    #strip { display:grid; grid-template-columns:repeat(7, 1fr); gap:5px; }
+    #stripKeys { display:contents; }
+    #strip .k { min-width:0; padding:0; }
+    #strip [data-combo] { display:none; }
+    #sRight { grid-column:span 2; }
+    #sClose { grid-row:1; grid-column:7; }
+  }
+  #showBar { position:fixed; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); width:40px; height:40px; border-radius:20px; border:1px solid var(--line); background:rgba(22,25,30,.75); color:var(--txt); font-size:18px; }
+
+  /* ---------- painéis ---------- */
+  .panel { position:fixed; left:0; right:0; bottom:calc(65px + env(safe-area-inset-bottom)); max-height:62vh; overflow-y:auto; background:rgba(18,21,25,.98); border-top:1px solid var(--line); padding:10px 10px 12px; touch-action:pan-y; }
+  .panel h3 { margin:10px 2px 6px; font-size:12px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.6px; }
+  .panel h3:first-child { margin-top:2px; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; }
+  .row.scroll { flex-wrap:nowrap; overflow-x:auto; touch-action:pan-x; }
+  .k { flex:1 0 auto; min-width:52px; height:42px; padding:0 10px; border-radius:9px; border:1px solid var(--line); background:#1d2127; color:var(--txt); font-size:14px; white-space:nowrap; }
+  .k:active { background:#2a313b; }
+  .k.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .arrows { display:grid; grid-template-columns:repeat(3, 52px); gap:6px; }
+  .field { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:8px 2px; border-bottom:1px solid #20242a; }
+  .field label { color:var(--txt); }
+  .field select, .field input[type=range] { max-width:58%; }
+  .field select { font-size:15px; padding:7px 8px; border-radius:8px; background:#1d2127; color:var(--txt); border:1px solid var(--line); }
+  .help { color:var(--dim); font-size:13px; margin:6px 2px 0; }
+  .help b { color:var(--txt); font-weight:600; }
+  #modBadge { position:fixed; top:calc(8px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%); background:var(--acc); color:#fff; padding:4px 10px; border-radius:20px; font-size:13px; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<div id="home" hidden>
+  <div>
+    <h1>Meus PCs</h1>
+    <div id="pcList" style="display:flex; flex-direction:column; gap:12px;"></div>
+    <div id="homeMsg" role="status"></div>
+    <button class="k" id="addOpen" style="height:50px; font-size:16px;">Adicionar PC</button>
+    <div id="addBox" hidden>
+      <p>No PC, abra "Adicionar celular ou PC.bat". Leia o QR code com a câmera, ou copie o código de lá e cole aqui.</p>
+      <textarea id="addCode" aria-label="Código do PC" placeholder="Cole o código aqui" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+      <button class="main" id="addSave">Salvar PC</button>
+    </div>
+  </div>
+</div>
+
+<div id="login" hidden>
+  <form id="loginForm" autocomplete="off">
+    <h1>RemoteDesk</h1>
+    <p>Digite a senha que aparece na janela do RemoteDesk no PC.</p>
+    <input id="pass" type="password" placeholder="Senha" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button type="submit">Conectar</button>
+    <div id="loginErr"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <canvas id="screen"></canvas>
+  <div id="modBadge" hidden></div>
+  <div id="status" hidden></div>
+  <textarea id="kbd" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+
+  <div id="keys" class="panel" hidden>
+    <h3>Segurar junto (toque pra ativar)</h3>
+    <div class="row">
+      <button class="k" data-mod="17">Ctrl</button>
+      <button class="k" data-mod="18">Alt</button>
+      <button class="k" data-mod="16">Shift</button>
+      <button class="k" data-mod="91">Win</button>
+    </div>
+    <h3>Teclas</h3>
+    <div class="row">
+      <button class="k" data-vk="27">Esc</button>
+      <button class="k" data-vk="9">Tab</button>
+      <button class="k" data-vk="13">Enter</button>
+      <button class="k" data-vk="8">⌫</button>
+      <button class="k" data-vk="46">Del</button>
+      <button class="k" data-vk="32">Espaço</button>
+    </div>
+    <div class="row" style="margin-top:6px; align-items:flex-start;">
+      <div class="row" style="flex:1; display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+        <button class="k" data-vk="36">Home</button>
+        <button class="k" data-vk="35">End</button>
+        <button class="k" data-vk="33">PgUp</button>
+        <button class="k" data-vk="34">PgDn</button>
+      </div>
+      <div class="arrows">
+        <span></span><button class="k" data-vk="38">↑</button><span></span>
+        <button class="k" data-vk="37">←</button><button class="k" data-vk="40">↓</button><button class="k" data-vk="39">→</button>
+      </div>
+    </div>
+    <h3>Função</h3>
+    <div class="row scroll" id="fkeys"></div>
+    <h3>Atalhos</h3>
+    <div class="row">
+      <button class="k" data-combo="17,67">Copiar</button>
+      <button class="k" data-combo="17,86">Colar</button>
+      <button class="k" data-combo="17,88">Recortar</button>
+      <button class="k" data-combo="17,90">Desfazer</button>
+      <button class="k" data-combo="17,65">Sel. tudo</button>
+      <button class="k" data-combo="18,9">Alt+Tab</button>
+      <button class="k" data-combo="18,115">Fechar janela</button>
+      <button class="k" data-combo="91,68">Área de trab.</button>
+      <button class="k" data-vk="91">Iniciar</button>
+      <button class="k" data-combo="17,16,27">Ger. tarefas</button>
+      <button class="k" data-combo="91,16,83">Print área</button>
+    </div>
+    <h3>Som e mídia</h3>
+    <div class="row">
+      <button class="k" data-vk="173">🔇</button>
+      <button class="k" data-vk="174">🔉</button>
+      <button class="k" data-vk="175">🔊</button>
+      <button class="k" data-vk="177">⏮</button>
+      <button class="k" data-vk="179">⏯</button>
+      <button class="k" data-vk="176">⏭</button>
+    </div>
+    <h3>Mouse</h3>
+    <div class="row">
+      <button class="k" data-click="0">Clique</button>
+      <button class="k" data-click="dbl">Duplo</button>
+      <button class="k" data-click="1">Direito</button>
+      <button class="k" data-click="2">Meio</button>
+    </div>
+  </div>
+
+  <div id="settings" class="panel" hidden>
+    <div class="row">
+      <button class="k" id="bMode"></button>
+      <button class="k" id="bZoomOut">Zoom −</button>
+      <button class="k" id="bZoomIn">Zoom +</button>
+      <button class="k" id="bFull">Tela cheia</button>
+      <button class="k" id="bHide">Esconder barra</button>
+      <button class="k" id="leave">Sair deste PC</button>
+    </div>
+    <h3>Imagem</h3>
+    <div class="field"><label for="sQ">Qualidade</label>
+      <select id="sQ"><option value="35">Baixa (internet ruim)</option><option value="55">Média</option><option value="75">Alta</option><option value="90">Máxima</option></select></div>
+    <div class="field"><label for="sRes">Resolução</label>
+      <select id="sRes"><option value="960">960 px</option><option value="1280">1280 px</option><option value="1600">1600 px</option><option value="1920">1920 px</option><option value="0">Original</option></select></div>
+    <div class="field"><label for="sFps">Quadros por segundo</label>
+      <select id="sFps"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="60">60</option></select></div>
+    <div class="field"><label for="sMon">Monitor</label><select id="sMon"></select></div>
+    <h3>Controle</h3>
+    <div class="field"><label for="sMode">Modo</label>
+      <select id="sMode"><option value="pad">Touchpad (igual notebook)</option><option value="touch">Toque direto</option></select></div>
+    <div class="field"><label for="sSens">Velocidade do cursor</label><input id="sSens" type="range" min="0.5" max="4" step="0.1"></div>
+    <h3>Gestos</h3>
+    <p class="help"><b>Touchpad:</b> 1 dedo move o cursor · toque = clique · segurar parado = clique direito · 2 toques e arrastar = arrastar · toque com 2 dedos = clique direito · 2 dedos deslizando = rolar · pinça = zoom · toque com 3 dedos = clique do meio.</p>
+    <p class="help"><b>Toque direto:</b> toque = clique no lugar · arrastar = arrastar · segurar = clique direito · 2 dedos = rolar · pinça = zoom.</p>
+    <p class="help" id="info"></p>
+  </div>
+
+  <div id="strip" hidden>
+    <div id="stripKeys">
+      <button class="k" data-vk="27">Esc</button>
+      <button class="k" data-vk="9">Tab</button>
+      <button class="k" data-mod="17">Ctrl</button>
+      <button class="k" data-mod="18">Alt</button>
+      <button class="k" data-mod="16">Shift</button>
+      <button class="k" data-mod="91">Win</button>
+      <button class="k" data-vk="37">←</button>
+      <button class="k" data-vk="38">↑</button>
+      <button class="k" data-vk="40">↓</button>
+      <button class="k" data-vk="39">→</button>
+      <button class="k" data-vk="46">Del</button>
+      <button class="k" data-combo="17,67">Copiar</button>
+      <button class="k" data-combo="17,86">Colar</button>
+      <button class="k" data-combo="17,90">Desfazer</button>
+    </div>
+    <button class="k" id="sRight">Direito</button>
+    <button class="k" id="sClose" aria-label="Fechar teclado">✕</button>
+  </div>
+
+  <div id="bar">
+    <button id="bKbd"><svg viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Teclado</button>
+    <button id="bRight"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/><path d="M12.5 3.5a6 6 0 0 1 5.5 6h-5.5z" fill="currentColor"/></svg>Direito</button>
+    <button id="bHold"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg>Arrastar</button>
+    <button id="bKeys"><svg viewBox="0 0 24 24"><path d="M5 4h4v4H5zM15 4h4v4h-4zM5 16h4v4H5zM15 16h4v4h-4zM9 6h6M9 18h6M7 8v8M17 8v8"/></svg>Atalhos</button>
+    <button id="bSet"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg>Mais</button>
+  </div>
+  <button id="showBar" hidden title="Mostrar barra">⌃</button>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---------- preferências salvas no celular ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('rd_' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('rd_' + k, JSON.stringify(v)); } catch {} },
+  del(k) { try { localStorage.removeItem('rd_' + k); } catch {} },
+};
+const S = {
+  q: store.get('q', 55), res: store.get('res', 1280), fps: store.get('fps', 30), mon: store.get('mon', 0),
+  mode: store.get('mode', 'pad'), sens: store.get('sens', 1.6),
+};
+
+// ---------- estado ----------
+const HOST = !!window.RD_HOST;             // aberto direto do PC: só pede a senha
+let pcs = store.get('pcs', []), pc = null, connId = 0;
+let ws = null, pass = HOST ? store.get('pass', '') : '', connected = false, retry = 0, retryTimer = null, stopRetry = false;
+let img = null, iw = 0, ih = 0;            // último quadro recebido
+let cur = { x: .5, y: .5 };               // posição do cursor (0..1)
+let zoom = 1, ox = 0, oy = 0;             // zoom e deslocamento da imagem na tela
+let dirty = true, barVisible = true, touching = false;
+const mods = new Set();
+const cv = $('#screen'), ctx = cv.getContext('2d');
+let W = innerWidth, H = innerHeight;      // área útil (sem a barra)
+let top0 = 0, kbOn = false, kbSeen = false, zoomBeforeKb = 0, armRight = false;
+let kbBase = 0;                           // altura antes do teclado abrir
+
+// ---------- conexão ----------
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function sendCfg() { send({ t: 'cfg', q: +S.q, res: +S.res, fps: +S.fps, mon: +S.mon }); }
+
+// O link do PC muda sozinho; o PC publica o mais novo no ntfy e a gente busca lá.
+const TUNNEL = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
+async function findUrl(p) {
+  try {
+    const r = await fetch('https://ntfy.sh/' + p.t + '/json?poll=1&since=12h', { cache: 'no-store', signal: AbortSignal.timeout(9000) });
+    if (r.ok) {
+      const lines = (await r.text()).trim().split('\n').reverse();
+      for (const l of lines) {
+        let m = null; try { m = JSON.parse(l); } catch { continue; }
+        const u = m && m.event === 'message' && String(m.message || '').trim();
+        if (u && TUNNEL.test(u)) { if (p.url !== u) { p.url = u; savePcs(); } return u; }
+      }
+    }
+  } catch {}
+  return TUNNEL.test(p.url || '') ? p.url : null;   // sem resposta: tenta o último que funcionou
+}
+async function isOn(url) {
+  try { const r = await fetch(url + '/ping', { cache: 'no-store', signal: AbortSignal.timeout(8000) }); return r.ok; } catch { return false; }
+}
+
+function dropWs() { if (ws) { try { ws.onclose = ws.onmessage = null; ws.close(); } catch {} ws = null; } }
+
+async function connect() {
+  const my = ++connId;
+  clearTimeout(retryTimer);
+  dropWs();
+  showStatus(retry ? 'Reconectando…' : 'Conectando…', retry > 1);
+  let url = location.origin;
+  if (!HOST) {
+    url = await findUrl(pc);
+    if (my !== connId) return;                  // saiu ou tentou de novo enquanto buscava
+    if (!url) { again('Não achei este PC. Ele está ligado, com o RemoteDesk aberto?'); return; }
+  }
+  ws = new WebSocket(url.replace(/^http/, 'ws') + '/ws');
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => send({ t: 'auth', p: pass });
+  ws.onmessage = e => {
+    if (typeof e.data === 'string') onText(JSON.parse(e.data));
+    else onFrame(e.data);
+  };
+  ws.onclose = e => {
+    const was = connected; connected = false; setHold(false, true);
+    if (e.code === 4003) return;                 // senha errada: já tratado
+    if (e.code === 4001) { showStatus('Outro aparelho se conectou ao PC.', true); return; }
+    if (stopRetry) return;
+    again(was ? 'Conexão perdida. Tentando de novo…' : 'Não consegui conectar. O PC está ligado, com o RemoteDesk aberto?');
+  };
+}
+function again(text) {
+  retry = Math.min(retry + 1, 6);
+  showStatus(text, true);
+  retryTimer = setTimeout(connect, (HOST ? 600 : 1500) * retry);
+}
+
+function onText(m) {
+  if (m.t === 'auth' && !m.ok) {
+    stopRetry = true;
+    if (!HOST) { showHome(/espere/i.test(m.msg || '') ? m.msg : 'A senha de "' + pc.n + '" mudou. Adicione esse PC de novo.'); return; }
+    store.del('pass'); pass = '';
+    showLogin(m.msg || 'Senha errada.');
+    return;
+  }
+  if (m.t === 'hello') {
+    connected = true; retry = 0; stopRetry = false;
+    if (HOST) store.set('pass', pass);
+    $('#login').hidden = true; $('#home').hidden = true; $('#app').hidden = false;
+    hideStatus();
+    const sel = $('#sMon'); sel.innerHTML = '';
+    (m.mons || []).forEach(mo => sel.add(new Option(mo.name, mo.i)));
+    if (S.mon >= (m.mons || []).length) S.mon = 0;
+    sel.value = S.mon;
+    $('#info').textContent = 'Conectado em: ' + (m.pc || 'PC');
+    sendCfg();
+    keepAwake();
+    layout();
+  }
+}
+
+async function onFrame(buf) {
+  const dv = new DataView(buf);
+  const cx = dv.getFloat32(1, true), cy = dv.getFloat32(5, true);
+  const blob = new Blob([new Uint8Array(buf, 9)], { type: 'image/jpeg' });
+  try {
+    const bmp = await decode(blob);
+    if (img && img.close) img.close();
+    const sizeChanged = bmp.width !== iw || bmp.height !== ih;
+    img = bmp; iw = bmp.width; ih = bmp.height;
+    if (sizeChanged) layout();
+  } catch {}
+  send({ t: 'ack' });
+  // Se você não está mexendo, acompanha o cursor real (caso alguém mexa no PC)
+  if (!touching && cx >= 0 && cx <= 1 && cy >= 0 && cy <= 1) { cur.x = cx; cur.y = cy; follow(); }
+  dirty = true;
+}
+
+function decode(blob) {
+  if (window.createImageBitmap) return createImageBitmap(blob);
+  return new Promise((ok, fail) => {
+    const u = URL.createObjectURL(blob), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); ok(im); };
+    im.onerror = e => { URL.revokeObjectURL(u); fail(e); };
+    im.src = u;
+  });
+}
+
+// ---------- desenho ----------
+function fit() { return iw ? Math.min(W / iw, H / ih) : 1; }
+function scale() { return fit() * zoom; }
+
+function clampView() {
+  const s = scale(), dw = iw * s, dh = ih * s;
+  ox = dw <= W ? (W - dw) / 2 : clamp(ox, W - dw, 0);
+  oy = dh <= H ? (H - dh) / 2 : clamp(oy, H - dh, 0);
+}
+
+// Com zoom, a tela anda junto com o cursor quando ele chega perto da borda
+function follow() {
+  if (zoom <= 1.001 || !iw) { clampView(); return; }
+  const s = scale(), px = ox + cur.x * iw * s, py = oy + cur.y * ih * s;
+  const mx = W * .18, my = H * .18;
+  if (px < mx) ox += mx - px; else if (px > W - mx) ox -= px - (W - mx);
+  if (py < my) oy += my - py; else if (py > H - my) oy -= py - (H - my);
+  clampView(); dirty = true;
+}
+
+function toNorm(px, py) {
+  const s = scale();
+  return { x: clamp((px - ox) / (iw * s), 0, 1), y: clamp((py - oy) / (ih * s), 0, 1) };
+}
+
+function layout() {
+  const dpr = window.devicePixelRatio || 1;
+  // visualViewport = pedaço da página que sobra quando o teclado do celular abre
+  const vv = window.visualViewport, vh = vv ? vv.height : innerHeight;
+  top0 = vv ? vv.offsetTop : 0;
+  if (W !== innerWidth) { W = innerWidth; kbSeen = false; kbBase = innerHeight; }   // girou o celular
+  const shrunk = kbBase - vh > 120;
+  if (kbOn && kbSeen && !shrunk) { kbSeen = false; kbd.blur(); return; }  // fechou o teclado pelo próprio celular
+  if (kbOn && shrunk) kbSeen = true;
+  document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vh - top0) + 'px');
+  H = vh - (kbOn ? $('#strip').offsetHeight : barVisible ? $('#bar').offsetHeight : 0);
+  cv.style.top = top0 + 'px';
+  cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
+  cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+  clampView(); dirty = true;
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  flushMove();
+  flushWheel();
+  if (!dirty) return;
+  dirty = false;
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (!img) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  const s = scale();
+  ctx.drawImage(img, ox, oy, iw * s, ih * s);
+  // marcador local enquanto o dedo está no touchpad (resposta imediata)
+  if (touching && S.mode === 'pad') {
+    const px = ox + cur.x * iw * s, py = oy + cur.y * ih * s;
+    ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(76,141,255,.95)'; ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+
+// ---------- envio de mouse ----------
+let moveDirty = false, wheelY = 0, wheelX = 0;
+function moveTo(x, y) { cur.x = clamp(x, 0, 1); cur.y = clamp(y, 0, 1); moveDirty = true; follow(); dirty = true; }
+function flushMove() { if (moveDirty) { moveDirty = false; send({ t: 'move', x: cur.x, y: cur.y }); } }
+function flushWheel() {
+  const dy = Math.trunc(wheelY), dx = Math.trunc(wheelX);
+  if (dy || dx) { send({ t: 'wheel', dy, dx }); wheelY -= dy; wheelX -= dx; }
+}
+function btn(b, d) { flushMove(); send({ t: 'btn', b, d }); }
+function click(b, n) {
+  flushMove();
+  if (holding) { setHold(false); if (b === 0) return; }   // tocar solta o que estava sendo arrastado
+  if (b === 0 && armRight) { setArm(false); b = 1; }
+  send({ t: 'click', b, n: n || 1 });
+}
+function buzz() { try { navigator.vibrate && navigator.vibrate(25); } catch {} }
+function setHold(on, silent) {
+  if (holding === on) return;
+  holding = on; $('#bHold').classList.toggle('on', on);
+  if (!silent) btn(0, on);
+}
+function setArm(on) { armRight = on; $('#bRight').classList.toggle('on', on); $('#sRight').classList.toggle('on', on); }
+// No touchpad clica onde está o cursor; no toque direto, vale pro próximo toque na tela.
+function rightClick() {
+  if (S.mode === 'pad') { click(1); buzz(); return; }
+  setArm(!armRight);
+  if (armRight) flash('Toque onde quer o clique direito');
+}
+
+// ---------- gestos de toque ----------
+const TAP_MS = 260, TAP_PX = 10;
+let g = null, lastTap = { t: 0, x: 0, y: 0 }, longTimer = null, holding = false;
+
+function pts(e) { return [...e.touches].map(t => ({ id: t.identifier, x: t.clientX, y: t.clientY - top0 })); }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+cv.addEventListener('touchstart', e => { e.preventDefault(); closePanels(); touchStart(e); }, { passive: false });
+cv.addEventListener('touchmove', e => { e.preventDefault(); touchMove(e); }, { passive: false });
+cv.addEventListener('touchend', e => { e.preventDefault(); touchEnd(e); }, { passive: false });
+cv.addEventListener('touchcancel', e => { e.preventDefault(); touchEnd(e); }, { passive: false });
+
+function touchStart(e) {
+  const p = pts(e), now = performance.now();
+  touching = true;
+  if (!g) {
+    g = { kind: 'one', t0: now, x0: p[0].x, y0: p[0].y, lx: p[0].x, ly: p[0].y, moved: false, max: p.length, drag: false, long: false, path: 0 };
+  }
+  if (p.length === 1 && g.kind === 'one' && g.t0 === now) {
+    if (S.mode === 'pad') {
+      // segundo toque logo depois de um toque = arrastar
+      if (now - lastTap.t < 300 && Math.hypot(p[0].x - lastTap.x, p[0].y - lastTap.y) < 60) { g.drag = true; btn(0, true); }
+      else if (!holding) {
+        clearTimeout(longTimer);
+        longTimer = setTimeout(() => { if (g && g.kind === 'one' && !g.moved && g.path < 6) { g.long = true; click(1); buzz(); } }, 550);
+      }
+    } else {
+      moveTo(...Object.values(toNorm(p[0].x, p[0].y)));
+      clearTimeout(longTimer);
+      longTimer = setTimeout(() => { if (g && g.kind === 'one' && !g.moved) { g.long = true; setArm(false); click(1); buzz(); } }, 550);
+    }
+    return;
+  }
+  g.max = Math.max(g.max, p.length);
+  if (p.length >= 2 && g.kind === 'one') {
+    clearTimeout(longTimer);
+    if (g.drag) { btn(0, false); g.drag = false; }
+    g.kind = 'two'; g.mode = null; g.d0 = dist(p[0], p[1]); g.z0 = zoom;
+    g.m0 = mid(p[0], p[1]); g.lm = g.m0; g.t2 = now;
+  }
+}
+
+function touchMove(e) {
+  if (!g) return;
+  const p = pts(e);
+  if (g.kind === 'one' && p.length === 1) {
+    const x = p[0].x, y = p[0].y;
+    const dx = x - g.lx, dy = y - g.ly;
+    g.path += Math.hypot(dx, dy);
+    if (!g.moved && Math.hypot(x - g.x0, y - g.y0) > TAP_PX) {
+      g.moved = true; clearTimeout(longTimer);
+      if (S.mode === 'touch' && !g.long && !holding) { g.drag = true; btn(0, true); }
+    }
+    if (S.mode === 'pad') {
+      const v = Math.hypot(dx, dy);
+      const accel = v > 4 ? Math.min(1 + (v - 4) / 10, 3) : 1;
+      const s = scale(), f = S.sens * accel;
+      moveTo(cur.x + dx * f / (iw * s || W), cur.y + dy * f / (ih * s || H));
+    } else if (g.moved) {
+      moveTo(...Object.values(toNorm(x, y)));
+    }
+    g.lx = x; g.ly = y;
+  } else if (g.kind === 'two' && p.length >= 2) {
+    const d = dist(p[0], p[1]), m = mid(p[0], p[1]);
+    if (!g.mode) {
+      if (Math.abs(d - g.d0) > 28) g.mode = 'pinch';
+      else if (dist(m, g.m0) > 10) g.mode = 'scroll';
+    }
+    if (g.mode === 'pinch') {
+      const sOld = scale();
+      const ix = (g.lm.x - ox) / sOld, iy = (g.lm.y - oy) / sOld;  // ponto da imagem sob os dedos
+      zoom = clamp(g.z0 * d / g.d0, 1, 6);
+      const sNew = scale();
+      ox = m.x - ix * sNew; oy = m.y - iy * sNew;
+      clampView(); dirty = true;
+    } else if (g.mode === 'scroll') {
+      wheelY += (m.y - g.lm.y) * 4;
+      wheelX -= (m.x - g.lm.x) * 4;
+    }
+    g.lm = m;
+  }
+}
+
+function touchEnd(e) {
+  if (!g) return;
+  if (e.touches.length > 0) return; // espera todos os dedos saírem
+  const now = performance.now(), dur = now - g.t0;
+  clearTimeout(longTimer);
+  if (g.kind === 'one') {
+    if (g.drag) {
+      btn(0, false); // 2 toques rápidos sem arrastar viram clique duplo naturalmente
+    } else if (!g.moved && !g.long && dur < 400) {
+      click(0);
+      lastTap = { t: now, x: g.x0, y: g.y0 };
+    }
+  } else if (g.kind === 'two' && !g.mode && now - g.t2 < TAP_MS + 100) {
+    if (g.max >= 3) click(2); else { click(1); buzz(); }
+  }
+  g = null; touching = false; dirty = true;
+}
+
+// mouse de verdade (se abrir num notebook)
+cv.addEventListener('mousemove', e => moveTo(...Object.values(toNorm(e.clientX, e.clientY - top0))));
+cv.addEventListener('mousedown', e => { moveTo(...Object.values(toNorm(e.clientX, e.clientY - top0))); btn([0, 2, 1][e.button] ?? 0, true); });
+cv.addEventListener('mouseup', e => btn([0, 2, 1][e.button] ?? 0, false));
+cv.addEventListener('wheel', e => { e.preventDefault(); wheelY -= e.deltaY; wheelX += e.deltaX; }, { passive: false });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- teclado ----------
+const kbd = $('#kbd');
+const BASE = '··········';
+let last = BASE, composing = false;
+function resetKbd() { kbd.value = BASE; last = BASE; try { kbd.setSelectionRange(BASE.length, BASE.length); } catch {} }
+resetKbd();
+
+function typeText(s) {
+  if (!s) return;
+  if (mods.size) { for (const ch of s) send({ t: 'key', ch, mods: [...mods] }); clearMods(); }
+  else send({ t: 'text', s });
+}
+function pressVk(vk) { send({ t: 'key', vk, mods: [...mods] }); if (mods.size) clearMods(); }
+
+kbd.addEventListener('compositionstart', () => composing = true);
+kbd.addEventListener('compositionend', () => { composing = false; setTimeout(() => { if (!composing) resetKbd(); }, 0); });
+kbd.addEventListener('input', () => {
+  // compara o texto antigo com o novo: o que sumiu vira Backspace, o que entrou é digitado
+  const v = kbd.value;
+  let i = 0; while (i < last.length && i < v.length && last[i] === v[i]) i++;
+  const back = last.length - i, add = v.slice(i);
+  for (let k = 0; k < back; k++) pressVk(8);
+  typeText(add);
+  last = v;
+  if (!composing && (v.length < 3 || v.length > 60)) resetKbd();
+});
+const SPECIAL = { Escape: 27, Tab: 9, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34, Insert: 45,
+  F1: 112, F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, F11: 122, F12: 123 };
+kbd.addEventListener('keydown', e => {
+  if (SPECIAL[e.key]) { e.preventDefault(); pressVk(SPECIAL[e.key]); return; }
+  if ((e.ctrlKey || e.altKey || e.metaKey) && e.key.length === 1) {
+    e.preventDefault();
+    const m = []; if (e.ctrlKey) m.push(17); if (e.altKey) m.push(18); if (e.metaKey) m.push(91);
+    send({ t: 'key', ch: e.key.toLowerCase(), mods: m });
+  }
+});
+function setKb(on) {
+  kbOn = on; kbSeen = false; kbBase = window.visualViewport ? visualViewport.height : innerHeight;
+  $('#strip').hidden = !on;
+  $('#bar').hidden = on || !barVisible;
+  $('#showBar').hidden = on || barVisible;
+  if (on) {
+    // aproxima a imagem pra dar pra ler o que está digitando
+    zoomBeforeKb = zoom; layout();
+    if (iw && iw * scale() < W * .95) { zoom = clamp(W / (iw * fit()), 1, 6); follow(); }
+  } else {
+    if (zoomBeforeKb) zoom = zoomBeforeKb;
+    zoomBeforeKb = 0; clearMods(); layout();
+  }
+}
+kbd.addEventListener('focus', () => setKb(true));
+kbd.addEventListener('blur', () => setKb(false));
+// apertar botões não pode tirar o foco do teclado, senão ele fecha
+['#strip', '#bar', '#keys'].forEach(q => $(q).addEventListener('mousedown', e => e.preventDefault()));
+
+// ---------- botões ----------
+function closePanels() { $('#keys').hidden = true; $('#settings').hidden = true; $('#bKeys').classList.remove('on'); $('#bSet').classList.remove('on'); }
+function toggle(panel, button) {
+  const open = panel.hidden; closePanels();
+  panel.hidden = !open; button.classList.toggle('on', open);
+}
+function tap(el, fn) { el.addEventListener('click', e => { e.preventDefault(); fn(e); }); }
+
+tap($('#bKbd'), () => {
+  closePanels(); resetKbd(); kbd.focus();
+});
+tap($('#sClose'), () => kbd.blur());
+tap($('#sRight'), rightClick);
+tap($('#bRight'), () => { closePanels(); rightClick(); });
+tap($('#bHold'), () => { closePanels(); setHold(!holding); if (holding) flash('Segurando: mova e toque pra soltar'); });
+tap($('#bKeys'), () => toggle($('#keys'), $('#bKeys')));
+tap($('#bSet'), () => toggle($('#settings'), $('#bSet')));
+tap($('#bZoomIn'), () => setZoom(zoom * 1.5));
+tap($('#bZoomOut'), () => setZoom(zoom / 1.5));
+tap($('#bMode'), () => setMode(S.mode === 'pad' ? 'touch' : 'pad'));
+tap($('#bFull'), () => {
+  const d = document;
+  if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
+  else { const el = d.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen || (() => {})).call(el); }
+  setTimeout(layout, 300);
+});
+tap($('#bHide'), () => { barVisible = false; closePanels(); $('#bar').hidden = true; $('#showBar').hidden = false; layout(); });
+tap($('#showBar'), () => { barVisible = true; $('#bar').hidden = false; $('#showBar').hidden = true; layout(); });
+
+function setZoom(z) {
+  const s0 = scale(), cx = W / 2, cy = H / 2, ix = (cx - ox) / s0, iy = (cy - oy) / s0;
+  zoom = clamp(z, 1, 6);
+  const s1 = scale(); ox = cx - ix * s1; oy = cy - iy * s1;
+  follow(); clampView(); dirty = true;
+}
+function setMode(m) {
+  S.mode = m; store.set('mode', m); $('#sMode').value = m;
+  setArm(false);
+  $('#bMode').textContent = m === 'pad' ? 'Usar toque direto' : 'Usar touchpad';
+  flash(m === 'pad' ? 'Modo touchpad' : 'Modo toque direto');
+}
+let flashTimer = null;
+function flash(text) {
+  const el = $('#modBadge'); el.textContent = text; el.hidden = false;
+  clearTimeout(flashTimer); flashTimer = setTimeout(updateBadge, 1200);
+}
+
+// teclas especiais
+const fk = $('#fkeys');
+for (let i = 1; i <= 12; i++) { const b = document.createElement('button'); b.className = 'k'; b.dataset.vk = 111 + i; b.textContent = 'F' + i; fk.appendChild(b); }
+function onKeyButton(e) {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.mod) {
+    const vk = +b.dataset.mod;
+    mods.has(vk) ? mods.delete(vk) : mods.add(vk);
+    $$('[data-mod="' + vk + '"]').forEach(x => x.classList.toggle('on', mods.has(vk))); updateBadge();
+  } else if (b.dataset.vk) pressVk(+b.dataset.vk);
+  else if (b.dataset.combo) { const k = b.dataset.combo.split(',').map(Number); send({ t: 'key', vk: k.pop(), mods: k }); }
+  else if (b.dataset.click) { b.dataset.click === 'dbl' ? click(0, 2) : click(+b.dataset.click); }
+}
+$('#keys').addEventListener('click', onKeyButton);
+$('#stripKeys').addEventListener('click', onKeyButton);
+function clearMods() { mods.clear(); $$('[data-mod]').forEach(b => b.classList.remove('on')); updateBadge(); }
+function updateBadge() {
+  const names = { 17: 'Ctrl', 18: 'Alt', 16: 'Shift', 91: 'Win' };
+  const el = $('#modBadge');
+  if (mods.size) { el.textContent = [...mods].map(m => names[m]).join(' + ') + ' + …'; el.hidden = false; }
+  else el.hidden = true;
+}
+
+// configurações
+function bindSel(id, key, after) {
+  const el = $(id); el.value = S[key];
+  el.addEventListener('change', () => { S[key] = el.type === 'range' ? +el.value : (isNaN(+el.value) ? el.value : +el.value); store.set(key, S[key]); after && after(); });
+}
+bindSel('#sQ', 'q', sendCfg); bindSel('#sRes', 'res', sendCfg); bindSel('#sFps', 'fps', sendCfg);
+bindSel('#sMon', 'mon', sendCfg); bindSel('#sSens', 'sens');
+$('#sMode').addEventListener('change', e => setMode(e.target.value));
+$('#sSens').addEventListener('input', e => { S.sens = +e.target.value; store.set('sens', S.sens); });
+function leave() {
+  connId++; stopRetry = true; connected = false; clearTimeout(retryTimer);
+  if (holding) setHold(false);
+  dropWs(); kbd.blur(); closePanels();
+  img = null; iw = ih = 0; zoom = 1; dirty = true;
+  if (HOST) { store.del('pass'); pass = ''; showLogin(''); } else showHome('');
+}
+tap($('#leave'), leave);
+
+// ---------- telas ----------
+function showStatus(text, withButton) {
+  const el = $('#status'); el.hidden = false; el.textContent = text;
+  if (withButton) {
+    const b = document.createElement('button'); b.textContent = 'Reconectar agora';
+    b.onclick = () => { stopRetry = false; retry = 0; connect(); };
+    const c = document.createElement('button'); c.textContent = HOST ? 'Sair' : 'Meus PCs'; c.style.marginLeft = '8px'; c.style.background = '#2a2f37';
+    c.onclick = leave;
+    el.appendChild(document.createElement('br')); el.append(b, c);
+  }
+}
+function hideStatus() { $('#status').hidden = true; }
+// ---------- meus PCs ----------
+function savePcs() { store.set('pcs', pcs); }
+function encodePc(p) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ n: p.n, t: p.t, p: p.p }));
+  return btoa(String.fromCharCode(...bytes)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+function decodePc(text) {
+  try {
+    const code = text.trim().replace(/^.*#add=/s, '').replace(/\s+/g, '');
+    const raw = atob(code.replace(/-/g, '+').replace(/_/g, '/'));
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(raw, c => c.charCodeAt(0))));
+    if (typeof o.p !== 'string' || !o.p || !/^[A-Za-z0-9_-]{6,64}$/.test(o.t)) return null;
+    return { n: String(o.n || 'PC').slice(0, 60), t: o.t, p: o.p };
+  } catch { return null; }
+}
+function addPc(text) {
+  const novo = decodePc(text);
+  if (!novo) { showHome('Esse código não está certo. Copie ele inteiro e tente de novo.'); return false; }
+  const old = pcs.find(p => p.t === novo.t);
+  if (old) old.p = novo.p; else pcs.push(novo);
+  savePcs(); showHome('"' + (old || novo).n + '" salvo. Agora é só tocar nele pra entrar.');
+  return true;
+}
+function openPc(p) {
+  pc = p; pass = p.p; stopRetry = false; retry = 0; connected = false;
+  $('#home').hidden = true; $('#app').hidden = false; layout(); connect();
+}
+function showHome(msg) {
+  $('#app').hidden = true; $('#login').hidden = true; $('#home').hidden = false;
+  $('#homeMsg').textContent = msg || '';
+  $('#addBox').hidden = pcs.length > 0; $('#addOpen').hidden = !pcs.length;
+  const list = $('#pcList'); list.textContent = '';
+  for (const p of pcs) list.appendChild(pcCard(p));
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+function pcCard(p) {
+  const card = el('div', 'pc'), top = el('div', 'top'), go = el('button', 'go'), st = el('small', '', 'Procurando…');
+  go.append(el('span', '', p.n), st); go.onclick = () => openPc(p);
+  const more = el('button', 'more', '⋯'); more.setAttribute('aria-label', 'Opções de ' + p.n);
+  const row = el('div', 'row'); row.hidden = true; more.onclick = () => row.hidden = !row.hidden;
+  const act = (t, fn) => { const b = el('button', 'k', t); b.onclick = fn; row.append(b); };
+  act('Renomear', () => { const n = (prompt('Nome do PC', p.n) || '').trim(); if (n) { p.n = n.slice(0, 60); savePcs(); showHome(''); } });
+  act('Copiar código', async () => {
+    try { await navigator.clipboard.writeText(encodePc(p)); $('#homeMsg').textContent = 'Código copiado. Ele tem a senha dentro, não mande pra ninguém.'; }
+    catch { $('#homeMsg').textContent = 'Não consegui copiar o código.'; }
+  });
+  act('Remover', () => { if (confirm('Remover "' + p.n + '" da lista?')) { pcs = pcs.filter(x => x !== p); savePcs(); showHome(''); } });
+  top.append(go, more); card.append(top, row);
+  findUrl(p).then(u => u ? isOn(u) : false).then(on => { st.textContent = on ? 'Ligado' : 'Desligado'; st.classList.toggle('on', on); });
+  return card;
+}
+tap($('#addOpen'), () => { $('#addBox').hidden = false; $('#addOpen').hidden = true; $('#addCode').focus(); });
+tap($('#addSave'), () => { if (addPc($('#addCode').value)) $('#addCode').value = ''; });
+function readHash() {
+  if (HOST || !location.hash.startsWith('#add=')) return false;
+  const h = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);   // não deixa a senha no endereço
+  if (!$('#app').hidden) leave();
+  addPc(h); return true;
+}
+addEventListener('hashchange', readHash);
+
+function showLogin(err) {
+  $('#app').hidden = true; $('#login').hidden = false;
+  $('#loginErr').textContent = err || ''; $('#pass').value = '';
+}
+$('#loginForm').addEventListener('submit', e => {
+  e.preventDefault();
+  pass = $('#pass').value.trim(); if (!pass) return;
+  $('#loginErr').textContent = 'Conectando…';
+  stopRetry = false; retry = 0; connect();
+});
+
+let wakeLock = null;
+async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch {} }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    if (!$('#home').hidden) { showHome(''); return; }
+    keepAwake();
+    if (pass && !stopRetry && (!ws || ws.readyState > 1)) connect();
+  }
+});
+addEventListener('resize', () => setTimeout(layout, 50));
+if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(layout, 50)); visualViewport.addEventListener('scroll', () => setTimeout(layout, 50)); }
+
+// ---------- início ----------
+setMode(S.mode); $('#modBadge').hidden = true;
+layout();
+requestAnimationFrame(draw);
+if (!HOST) { if (!readHash()) showHome(''); }
+else if (pass) { $('#login').hidden = true; $('#app').hidden = false; connect(); }
+else showLogin('');
+})();
+</script>
+</body>
+</html>
