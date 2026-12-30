@@ -77,6 +77,8 @@
   #wheel button svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #wheel button.on { background:var(--acc); }
   #wMid { border-block:1px solid rgba(255,255,255,.2) !important; }
+  #eco { position:fixed; left:8px; right:72px; bottom:calc(var(--kb, 0px) + var(--faixa, 100px) + 10px); pointer-events:none; display:flex; }
+  #eco span { max-width:100%; padding:8px 12px; border-radius:12px; background:rgba(22,25,30,.92); border:1px solid var(--line); color:#fff; font-size:17px; white-space:pre-wrap; overflow-wrap:anywhere; }
   #showBar { position:fixed; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); width:40px; height:40px; border-radius:20px; border:1px solid var(--line); background:rgba(22,25,30,.75); color:var(--txt); font-size:18px; }
 
   /* ---------- painéis ---------- */
@@ -213,6 +215,8 @@
       <button class="k" id="bHide">Esconder barra</button>
       <button class="k" id="leave">Sair deste PC</button>
     </div>
+    <h3>Ao digitar</h3>
+    <div class="row"><button class="k" id="bEco">Mostrar na hora o que eu digito</button></div>
     <h3>Rodinha do mouse</h3>
     <div class="row" id="wheelSide">
       <button class="k" data-side="left">Esquerda</button>
@@ -235,6 +239,7 @@
     <p class="help" id="info"></p>
   </div>
 
+  <div id="eco" hidden><span></span></div>
   <div id="strip" hidden>
     <div id="stripKeys">
       <button class="k" data-vk="27">Esc</button>
@@ -300,7 +305,7 @@ let kbBase = 0;                           // altura antes do teclado abrir
 
 // ---------- conexão ----------
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
-function sendCfg() { send({ t: 'cfg', q: +S.q, res: +S.res, fps: +S.fps, mon: +S.mon }); }
+function sendCfg() { send({ t: 'cfg', q: +S.q, res: +S.res, fps: +S.fps, mon: +S.mon, parts: true }); }
 
 // O link do PC muda sozinho; o PC publica o mais novo no ntfy e a gente busca lá.
 const TUNNEL = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/;
@@ -340,7 +345,7 @@ async function connect() {
   ws.onopen = () => send({ t: 'auth', p: pass });
   ws.onmessage = e => {
     if (typeof e.data === 'string') onText(JSON.parse(e.data));
-    else onFrame(e.data);
+    else { const from = ws, d = e.data; frames = frames.then(() => onFrame(d, from)).catch(() => {}); }
   };
   ws.onclose = e => {
     const was = connected; connected = false; setHold(false, true);
@@ -380,17 +385,34 @@ function onText(m) {
   }
 }
 
-async function onFrame(buf) {
+const back = document.createElement('canvas'), bctx = back.getContext('2d', { alpha: false });
+let frames = Promise.resolve();   // desenha um de cada vez, na ordem em que chegaram
+async function onFrame(buf, from) {
   const dv = new DataView(buf);
   const cx = dv.getFloat32(1, true), cy = dv.getFloat32(5, true);
-  const blob = new Blob([new Uint8Array(buf, 9)], { type: 'image/jpeg' });
+  const jpg = (at, len) => decode(new Blob([new Uint8Array(buf, at, len)], { type: 'image/jpeg' }));
   try {
-    const bmp = await decode(blob);
-    if (img && img.close) img.close();
-    const sizeChanged = bmp.width !== iw || bmp.height !== ih;
-    img = bmp; iw = bmp.width; ih = bmp.height;
-    if (sizeChanged) layout();
-  } catch {}
+    if (dv.getUint8(0) === 2) {
+      // só os pedaços que mudaram: abre todos e desenha juntos, por cima do que já tinha
+      const list = [];
+      for (let i = 0, at = 10; i < dv.getUint8(9); i++) {
+        const len = dv.getUint32(at + 8, true);
+        list.push({ x: dv.getUint16(at, true), y: dv.getUint16(at + 2, true), im: jpg(at + 12, len) });
+        at += 12 + len;
+      }
+      for (const q of list) q.im = await q.im;
+      if (from !== ws) return;
+      for (const q of list) { bctx.drawImage(q.im, q.x, q.y); if (q.im.close) q.im.close(); }
+    } else {
+      const bmp = await jpg(9, buf.byteLength - 9);
+      if (from !== ws) return;
+      const sizeChanged = !img || bmp.width !== iw || bmp.height !== ih;
+      if (back.width !== bmp.width || back.height !== bmp.height) { back.width = bmp.width; back.height = bmp.height; }
+      bctx.drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
+      img = back; iw = back.width; ih = back.height;
+      if (sizeChanged) layout();
+    }
+  } catch { sendCfg(); }   // pedaço com defeito: pede a tela inteira de novo
   send({ t: 'ack' });
   // Se você não está mexendo, acompanha o cursor real (caso alguém mexa no PC)
   if (!touching && cx >= 0 && cx <= 1 && cy >= 0 && cy <= 1) { cur.x = cx; cur.y = cy; follow(); }
@@ -621,12 +643,25 @@ let last = BASE, composing = false;
 function resetKbd() { kbd.value = BASE; last = BASE; try { kbd.setSelectionRange(BASE.length, BASE.length); } catch {} }
 resetKbd();
 
+// Mostra na hora o que foi digitado, sem esperar a imagem voltar do PC
+let ecoOn = store.get('eco', true), eco = '', ecoTimer = 0;
+function showEco(t) {
+  eco = t.slice(-90);
+  $('#eco').hidden = !ecoOn || !kbOn || !eco;
+  $('#eco span').textContent = eco;
+  document.documentElement.style.setProperty('--faixa', $('#strip').offsetHeight + 'px');
+  clearTimeout(ecoTimer); ecoTimer = setTimeout(() => { eco = ''; $('#eco').hidden = true; }, 4000);
+}
+function setEco(on) { ecoOn = on; store.set('eco', on); $('#bEco').classList.toggle('on', on); $('#bEco').setAttribute('aria-pressed', on); if (!on) $('#eco').hidden = true; }
 function typeText(s) {
   if (!s) return;
+  if (!mods.size) showEco(eco + s);
   if (mods.size) { for (const ch of s) send({ t: 'key', ch, mods: [...mods] }); clearMods(); }
   else send({ t: 'text', s });
 }
-function pressVk(vk) { send({ t: 'key', vk, mods: [...mods] }); if (mods.size) clearMods(); }
+function pressVk(vk) {
+  if (!mods.size) showEco(vk === 8 ? eco.slice(0, -1) : vk === 13 ? '' : eco);
+  send({ t: 'key', vk, mods: [...mods] }); if (mods.size) clearMods(); }
 
 kbd.addEventListener('compositionstart', () => composing = true);
 kbd.addEventListener('compositionend', () => { composing = false; setTimeout(() => { if (!composing) resetKbd(); }, 0); });
@@ -713,6 +748,7 @@ wh.addEventListener('pointercancel', wheelEnd);
 wh.addEventListener('contextmenu', e => e.preventDefault());
 
 function setKb(on) {
+  eco = ''; $('#eco').hidden = true;
   kbOn = on; kbSeen = false; kbBase = window.visualViewport ? visualViewport.height : innerHeight;
   $('#strip').hidden = !on;
   $('#bar').hidden = on || !barVisible;
@@ -923,7 +959,7 @@ addEventListener('resize', () => setTimeout(layout, 50));
 if (window.visualViewport) { visualViewport.addEventListener('resize', () => setTimeout(layout, 50)); visualViewport.addEventListener('scroll', () => setTimeout(layout, 50)); }
 
 // ---------- início ----------
-setMode(S.mode); setWheelSide(wheelSide); $('#modBadge').hidden = true;
+setMode(S.mode); setWheelSide(wheelSide); setEco(ecoOn); tap($('#bEco'), () => setEco(!ecoOn)); $('#modBadge').hidden = true;
 layout();
 requestAnimationFrame(draw);
 if (!HOST) { if (!readHash()) showHome(''); }
