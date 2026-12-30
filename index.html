@@ -187,8 +187,14 @@
   </div>
 
   <div id="settings" class="panel" hidden>
+    <h3>Como controlar</h3>
+    <div class="row" id="modes">
+      <button class="k" data-mode="pad">Touchpad</button>
+      <button class="k" data-mode="touch">Clicar na tela</button>
+      <button class="k" data-mode="both">Os dois</button>
+    </div>
+    <p class="help" id="modeHelp" style="margin-bottom:12px;"></p>
     <div class="row">
-      <button class="k" id="bMode"></button>
       <button class="k" id="bZoomOut">Zoom −</button>
       <button class="k" id="bZoomIn">Zoom +</button>
       <button class="k" id="bFull">Tela cheia</button>
@@ -204,12 +210,9 @@
       <select id="sFps"><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="60">60</option></select></div>
     <div class="field"><label for="sMon">Monitor</label><select id="sMon"></select></div>
     <h3>Controle</h3>
-    <div class="field"><label for="sMode">Modo</label>
-      <select id="sMode"><option value="pad">Touchpad (igual notebook)</option><option value="touch">Toque direto</option></select></div>
     <div class="field"><label for="sSens">Velocidade do cursor</label><input id="sSens" type="range" min="0.5" max="4" step="0.1"></div>
     <h3>Gestos</h3>
-    <p class="help"><b>Touchpad:</b> 1 dedo move o cursor · toque = clique · segurar parado = clique direito · 2 toques e arrastar = arrastar · toque com 2 dedos = clique direito · 2 dedos deslizando = rolar · pinça = zoom · toque com 3 dedos = clique do meio.</p>
-    <p class="help"><b>Toque direto:</b> toque = clique no lugar · arrastar = arrastar · segurar = clique direito · 2 dedos = rolar · pinça = zoom.</p>
+    <p class="help"><b>Em todos:</b> 2 dedos deslizando = rolar · pinça = zoom · toque com 2 dedos = clique direito · toque com 3 dedos = clique do meio.</p>
     <p class="help" id="info"></p>
   </div>
 
@@ -259,7 +262,7 @@ const store = {
 };
 const S = {
   q: store.get('q', 55), res: store.get('res', 1280), fps: store.get('fps', 30), mon: store.get('mon', 0),
-  mode: store.get('mode', 'pad'), sens: store.get('sens', 1.6),
+  mode: store.get('modo', 'both'), sens: store.get('sens', 1.6),
 };
 
 // ---------- estado ----------
@@ -405,6 +408,8 @@ function follow() {
   clampView(); dirty = true;
 }
 
+function onImage(px, py) { const s = scale(); return iw > 0 && px >= ox && py >= oy && px <= ox + iw * s && py <= oy + ih * s; }
+function goTo(px, py) { const n = toNorm(px, py); moveTo(n.x, n.y); }
 function toNorm(px, py) {
   const s = scale();
   return { x: clamp((px - ox) / (iw * s), 0, 1), y: clamp((py - oy) / (ih * s), 0, 1) };
@@ -442,7 +447,7 @@ function draw() {
   const s = scale();
   ctx.drawImage(img, ox, oy, iw * s, ih * s);
   // marcador local enquanto o dedo está no touchpad (resposta imediata)
-  if (touching && S.mode === 'pad') {
+  if (touching && S.mode !== 'touch') {
     const px = ox + cur.x * iw * s, py = oy + cur.y * ih * s;
     ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2);
     ctx.strokeStyle = 'rgba(76,141,255,.95)'; ctx.lineWidth = 2; ctx.stroke();
@@ -471,9 +476,9 @@ function setHold(on, silent) {
   if (!silent) btn(0, on);
 }
 function setArm(on) { armRight = on; $('#bRight').classList.toggle('on', on); $('#sRight').classList.toggle('on', on); }
-// No touchpad clica onde está o cursor; no toque direto, vale pro próximo toque na tela.
+// Clica onde está o cursor; no modo clicar na tela, vale pro próximo toque na tela.
 function rightClick() {
-  if (S.mode === 'pad') { click(1); buzz(); return; }
+  if (S.mode !== 'touch') { click(1); buzz(); return; }
   setArm(!armRight);
   if (armRight) flash('Toque onde quer o clique direito');
 }
@@ -498,22 +503,23 @@ function touchStart(e) {
     g = { kind: 'one', t0: now, x0: p[0].x, y0: p[0].y, lx: p[0].x, ly: p[0].y, moved: false, max: p.length, drag: false, long: false, path: 0 };
   }
   if (p.length === 1 && g.kind === 'one' && g.t0 === now) {
-    if (S.mode === 'pad') {
+    if (S.mode !== 'touch') {
       // segundo toque logo depois de um toque = arrastar
       if (now - lastTap.t < 300 && Math.hypot(p[0].x - lastTap.x, p[0].y - lastTap.y) < 60) { g.drag = true; btn(0, true); }
       else if (!holding) {
         clearTimeout(longTimer);
-        longTimer = setTimeout(() => { if (g && g.kind === 'one' && !g.moved && g.path < 6) { g.long = true; click(1); buzz(); } }, 550);
+        longTimer = setTimeout(() => { if (g && g.kind === 'one' && !g.moved && g.path < 6) { g.long = true; if (S.mode === 'both' && onImage(g.x0, g.y0)) goTo(g.x0, g.y0); click(1); buzz(); } }, 550);
       }
     } else {
-      moveTo(...Object.values(toNorm(p[0].x, p[0].y)));
+      if (!onImage(p[0].x, p[0].y)) { g.kind = 'fora'; return; }   // tocou na parte preta: não clica na beirada do PC
+      goTo(p[0].x, p[0].y);
       clearTimeout(longTimer);
       longTimer = setTimeout(() => { if (g && g.kind === 'one' && !g.moved) { g.long = true; setArm(false); click(1); buzz(); } }, 550);
     }
     return;
   }
   g.max = Math.max(g.max, p.length);
-  if (p.length >= 2 && g.kind === 'one') {
+  if (p.length >= 2 && (g.kind === 'one' || g.kind === 'fora')) {
     clearTimeout(longTimer);
     if (g.drag) { btn(0, false); g.drag = false; }
     g.kind = 'two'; g.mode = null; g.d0 = dist(p[0], p[1]); g.z0 = zoom;
@@ -532,7 +538,7 @@ function touchMove(e) {
       g.moved = true; clearTimeout(longTimer);
       if (S.mode === 'touch' && !g.long && !holding) { g.drag = true; btn(0, true); }
     }
-    if (S.mode === 'pad') {
+    if (S.mode !== 'touch') {
       const v = Math.hypot(dx, dy);
       const accel = v > 4 ? Math.min(1 + (v - 4) / 10, 3) : 1;
       const s = scale(), f = S.sens * accel;
@@ -571,6 +577,7 @@ function touchEnd(e) {
     if (g.drag) {
       btn(0, false); // 2 toques rápidos sem arrastar viram clique duplo naturalmente
     } else if (!g.moved && !g.long && dur < 400) {
+      if (S.mode === 'both' && onImage(g.x0, g.y0)) goTo(g.x0, g.y0);
       click(0);
       lastTap = { t: now, x: g.x0, y: g.y0 };
     }
@@ -661,7 +668,7 @@ tap($('#bKeys'), () => toggle($('#keys'), $('#bKeys')));
 tap($('#bSet'), () => toggle($('#settings'), $('#bSet')));
 tap($('#bZoomIn'), () => setZoom(zoom * 1.5));
 tap($('#bZoomOut'), () => setZoom(zoom / 1.5));
-tap($('#bMode'), () => setMode(S.mode === 'pad' ? 'touch' : 'pad'));
+$$('#modes button').forEach(b => tap(b, () => setMode(b.dataset.mode)));
 tap($('#bFull'), () => {
   const d = document;
   if (d.fullscreenElement || d.webkitFullscreenElement) (d.exitFullscreen || d.webkitExitFullscreen).call(d);
@@ -677,11 +684,17 @@ function setZoom(z) {
   const s1 = scale(); ox = cx - ix * s1; oy = cy - iy * s1;
   follow(); clampView(); dirty = true;
 }
+const MODES = {
+  pad: ['Touchpad', 'Igual notebook: o dedo move o cursor e o toque clica onde o cursor está. Segurar parado = clique direito.'],
+  touch: ['Clicar na tela', 'O toque clica bem onde você tocou. Arrastar o dedo arrasta de verdade. Segurar parado = clique direito.'],
+  both: ['Os dois', 'O toque clica bem onde você tocou, e deslizar o dedo só move o cursor. Dois toques e deslizar = arrastar. Segurar parado = clique direito.'],
+};
 function setMode(m) {
-  S.mode = m; store.set('mode', m); $('#sMode').value = m;
-  setArm(false);
-  $('#bMode').textContent = m === 'pad' ? 'Usar toque direto' : 'Usar touchpad';
-  flash(m === 'pad' ? 'Modo touchpad' : 'Modo toque direto');
+  if (!MODES[m]) m = 'both';
+  S.mode = m; store.set('modo', m); setArm(false);
+  $$('#modes button').forEach(b => { b.classList.toggle('on', b.dataset.mode === m); b.setAttribute('aria-pressed', b.dataset.mode === m); });
+  $('#modeHelp').textContent = MODES[m][1];
+  flash(MODES[m][0]);
 }
 let flashTimer = null;
 function flash(text) {
@@ -719,7 +732,6 @@ function bindSel(id, key, after) {
 }
 bindSel('#sQ', 'q', sendCfg); bindSel('#sRes', 'res', sendCfg); bindSel('#sFps', 'fps', sendCfg);
 bindSel('#sMon', 'mon', sendCfg); bindSel('#sSens', 'sens');
-$('#sMode').addEventListener('change', e => setMode(e.target.value));
 $('#sSens').addEventListener('input', e => { S.sens = +e.target.value; store.set('sens', S.sens); });
 function leave() {
   connId++; stopRetry = true; connected = false; clearTimeout(retryTimer);
