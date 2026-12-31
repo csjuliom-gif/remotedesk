@@ -71,13 +71,13 @@
     #sClose { grid-row:1; grid-column:7; }
   }
   /* rodinha do mouse */
-  #wheel { position:fixed; width:54px; display:flex; flex-direction:column; border-radius:27px; border:1px solid rgba(255,255,255,.28); background:rgba(22,25,30,.6); color:#fff; overflow:hidden; touch-action:none; }
+  #wheel { position:fixed; width:42px; display:flex; flex-direction:column; border-radius:21px; border:1px solid rgba(255,255,255,.28); background:rgba(22,25,30,.6); color:#fff; overflow:hidden; touch-action:none; }
   #wheel.left { left:calc(8px + env(safe-area-inset-left)); } #wheel.right { right:calc(8px + env(safe-area-inset-right)); }
   #wheel button { flex:1; padding:0; border:0; background:none; color:inherit; font-size:18px; pointer-events:none; display:flex; align-items:center; justify-content:center; }
-  #wheel button svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  #wheel button svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #wheel button.on { background:var(--acc); }
   #wMid { border-block:1px solid rgba(255,255,255,.2) !important; }
-  #eco { position:fixed; left:8px; right:72px; bottom:calc(var(--kb, 0px) + var(--faixa, 100px) + 10px); pointer-events:none; display:flex; }
+  #eco { position:fixed; left:8px; right:60px; bottom:calc(var(--kb, 0px) + var(--faixa, 100px) + 10px); pointer-events:none; display:flex; }
   #eco span { max-width:100%; padding:8px 12px; border-radius:12px; background:rgba(22,25,30,.92); border:1px solid var(--line); color:#fff; font-size:17px; white-space:pre-wrap; overflow-wrap:anywhere; }
   #showBar { position:fixed; right:10px; bottom:calc(10px + env(safe-area-inset-bottom)); width:40px; height:40px; border-radius:20px; border:1px solid var(--line); background:rgba(22,25,30,.75); color:var(--txt); font-size:18px; }
 
@@ -689,8 +689,8 @@ kbd.addEventListener('keydown', e => {
 const wh = $('#wheel');
 let wheelSide = store.get('rodinha', 'right'), w = null;
 function placeWheel() {
-  const h = Math.min(210, H - 16);
-  wh.hidden = wheelSide === 'off' || h < 110;
+  const h = Math.min(156, H - 16);
+  wh.hidden = wheelSide === 'off' || h < 100;
   wh.className = wheelSide === 'left' ? 'left' : 'right';
   wh.style.height = h + 'px';
   // perto do polegar; sobe um pouco se o botão de mostrar a barra estiver embaixo dela
